@@ -1,20 +1,17 @@
-import os
 import argparse
 import asyncio
 import json
 import operator
-from pathlib import Path
+import os
 import sys
+from pathlib import Path
 from typing import Annotated, Any, Literal
 
-
-from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
-from langgraph.types import Command
 from langchain_core.runnables import RunnableConfig
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.graph import END, START, StateGraph
-from langgraph.types import interrupt
+from langgraph.types import Command, interrupt
 from typing_extensions import TypedDict
-
 
 DB_URL = os.environ["DATABASE_URL"]
 PUBLISHED_LEDGER = Path("checkpoints/published_keys.json")
