@@ -80,6 +80,12 @@ def route_after_verify(state: AgentState) -> Literal["approval_gate", "draft"]:
 
 
 def route_after_approval(state: AgentState) -> Literal["publish", "draft"]:
+    if (
+        state["human_decision"] == "reject"
+        and state["attempts"] >= state["max_attempts"]
+    ):
+        raise RuntimeError("Too many attempts")
+
     return "publish" if state["human_decision"] == "approve" else "draft"
 
 
@@ -134,6 +140,8 @@ async def main() -> None:
             if snapshot.next:
                 print(f"Resuming {args.thread_id} as {snapshot.next}")
                 result = await graph.ainvoke(None, config)
+            elif snapshot.values and not snapshot.next:
+                print("Thread already completed")
             else:
                 result = await graph.ainvoke(
                     {
