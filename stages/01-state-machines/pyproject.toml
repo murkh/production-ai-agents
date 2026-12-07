@@ -1,0 +1,9 @@
+[project]
+name = "01-state-machines"
+version = "0.1.0"
+requires-python = ">=3.14"
+dependencies = [
+    "langgraph>=1.2.25",
+    "langgraph-checkpoint-postgres>=3.2.1",
+    "psycopg[binary,pool]>=3.3.9",
+]
