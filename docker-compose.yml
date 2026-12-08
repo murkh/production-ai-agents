@@ -7,7 +7,7 @@ services:
       POSTGRES_DB: agents
       POSTGRES_INITDB_ARGS: "--encoding=UTF8 --lc-collate=C --lc-ctype=C"
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:
@@ -15,6 +15,14 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    profiles: [ "stage-1", "all" ]
+
+  temporal:
+    image: temporalio/temporal:latest
+    command: [ "server", "start-dev", "--ip", "0.0.0.0" ]
+    ports:
+      - "7233:7233" # gRPC (workers & clients connect here)
+      - "8233:8233" # WebUI (inspect live event histories)
     profiles: [ "stage-1", "all" ]
 
 volumes:
