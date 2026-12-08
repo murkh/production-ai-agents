@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from temporalio import activity, workflow
+from temporalio.common import RetryPolicy
 from temporalio.exceptions import ApplicationError
 
 TASK_QUEUE = "agent-queue"
@@ -113,6 +114,7 @@ class AgentWorkflow:
                     max_attempts=args.max_attempts,
                 ),
                 start_to_close_timeout=ACT_TIMEOUT,
+                retry_policy=RetryPolicy(maximum_attempts=3),
             )
             self.attempts = d["attempts"]
             self.current_draft = d["draft"]
@@ -126,6 +128,7 @@ class AgentWorkflow:
                     max_attempts=args.max_attempts,
                 ),
                 start_to_close_timeout=ACT_TIMEOUT,
+                retry_policy=RetryPolicy(maximum_attempts=3),
             )
 
             self.logs += v["logs"]
@@ -133,11 +136,19 @@ class AgentWorkflow:
             if not v["approved"]:
                 if self.attempts >= args.max_attempts:
                     raise ApplicationError(
-                        f"verify failed after {self.attempts} attempts"
+                        f"verify failed after {self.attempts} attempts",
+                        non_retryable=True,
                     )
                 continue
 
-            await workflow.wait_condition(lambda: self.decision is not None)
+            try:
+                await workflow.wait_condition(
+                    lambda: self.decision is not None,
+                    timeout=timedelta(seconds=60),  # 3 days in prod
+                )
+            except TimeoutError:
+                raise ApplicationError("Approval timed out", non_retryable=True)
+
             decision, self.decision = self.decision, None
             self.logs.append(f"human:{decision}")
 
@@ -145,7 +156,7 @@ class AgentWorkflow:
                 break
 
             if self.attempts >= args.max_attempts:
-                raise ApplicationError("Too many attempts")
+                raise ApplicationError("Too many attempts", non_retryable=True)
 
         p = await workflow.execute_activity(
             publish_activity,
@@ -156,8 +167,8 @@ class AgentWorkflow:
                 draft=self.current_draft,
             ),
             start_to_close_timeout=ACT_TIMEOUT,
+            retry_policy=RetryPolicy(maximum_attempts=3),
         )
 
         self.logs += p["logs"]
         return self.logs
-
