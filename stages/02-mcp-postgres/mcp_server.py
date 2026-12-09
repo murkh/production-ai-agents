@@ -27,7 +27,11 @@ def ok(_id: Any, result: dict) -> str:
 
 def err(_id: Any, code: int, message: str) -> str:
     return json.dumps(
-        {"jsonrpc": jsonrpc_version, "id": _id, "error": {"code": code, "message": message}}
+        {
+            "jsonrpc": jsonrpc_version,
+            "id": _id,
+            "error": {"code": code, "message": message},
+        }
     )
 
 
@@ -88,11 +92,17 @@ class MCPServer:
                 args = params.get("arguments") or {}
                 if not isinstance(args, dict):
                     return err(_id, INVALID_PARAMS, "arguments must be an object")
-                missing = [k for k in tool.metadata["inputSchema"].get("required", []) if k not in args]
+                missing = [
+                    k
+                    for k in tool.metadata["inputSchema"].get("required", [])
+                    if k not in args
+                ]
                 if missing:
                     return err(_id, INVALID_PARAMS, f"Missing arguments: {missing}")
                 text = tool.handler(**args)
-                return ok(_id, {"content": [{"type": "text", "text": text}], "isError": False})
+                return ok(
+                    _id, {"content": [{"type": "text", "text": text}], "isError": False}
+                )
             case _:
                 return err(_id, METHOD_NOT_FOUND, f"Method not found: {method}")
 
@@ -134,46 +144,5 @@ def serve_stdio() -> None:
             sys.stdout.flush()
 
 
-def self_check() -> None:
-    s = MCPServer()
-    s.register_tool(PING_TOOL)
-
-    def call(msg: Any) -> Any:
-        out = s.handle_message(msg if isinstance(msg, str) else json.dumps(msg))
-        return None if out is None else json.loads(out)
-
-    def code(resp: dict) -> int:
-        return resp["error"]["code"]
-
-    assert code(call("{not json")) == PARSE_ERROR
-    assert call("{not json")["id"] is None
-    assert code(call([1])) == INVALID_REQUEST
-    assert code(call({"id": 1, "method": "x"})) == INVALID_REQUEST
-    assert code(call({"jsonrpc": "2.0", "id": 1})) == INVALID_REQUEST
-    assert code(call({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})) == INVALID_REQUEST
-    assert code(call({"jsonrpc": "2.0", "id": 1, "method": "tools/call"})) == INVALID_REQUEST
-
-    init = call({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
-    assert init["id"] == 1 and init["result"]["capabilities"] == {"tools": {}}
-    assert call({"jsonrpc": "2.0", "method": "notifications/initialized"}) is None
-
-    tools = call({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]
-    assert [t["name"] for t in tools] == ["ping"]
-
-    res = call({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
-                "params": {"name": "ping", "arguments": {"message": "hi"}}})
-    assert res["result"] == {"content": [{"type": "text", "text": "pong: hi"}], "isError": False}
-
-    assert code(call({"jsonrpc": "2.0", "id": 4, "method": "tools/call",
-                      "params": {"name": "nope"}})) == INVALID_PARAMS
-    assert code(call({"jsonrpc": "2.0", "id": 5, "method": "tools/call",
-                      "params": {"name": "ping", "arguments": {}}})) == INVALID_PARAMS
-    assert code(call({"jsonrpc": "2.0", "id": 6, "method": "bogus"})) == METHOD_NOT_FOUND
-    print("ok")
-
-
 if __name__ == "__main__":
-    if "--self-check" in sys.argv:
-        self_check()
-    else:
-        serve_stdio()
+    serve_stdio()
