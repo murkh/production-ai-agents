@@ -4,6 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+import jsonschema
 
 jsonrpc_version = "2.0"
 protocol_version = "2025-06-18"
@@ -92,14 +93,20 @@ class MCPServer:
                 args = params.get("arguments") or {}
                 if not isinstance(args, dict):
                     return err(_id, INVALID_PARAMS, "arguments must be an object")
-                missing = [
-                    k
-                    for k in tool.metadata["inputSchema"].get("required", [])
-                    if k not in args
-                ]
-                if missing:
-                    return err(_id, INVALID_PARAMS, f"Missing arguments: {missing}")
-                text = tool.handler(**args)
+                try:
+                    jsonschema.validate(args, tool.metadata["inputSchema"])
+                except jsonschema.ValidationError as exc:
+                    return err(_id, INVALID_PARAMS, f"Invalid arguments: {exc.message}")
+                try:
+                    text = tool.handler(**args)
+                except TypeError as exc:
+                    ok(
+                        _id,
+                        {
+                            "content": [{"type": "text", "text": str(exc)}],
+                            "isError": True,
+                        },
+                    )
                 return ok(
                     _id, {"content": [{"type": "text", "text": text}], "isError": False}
                 )
@@ -120,6 +127,7 @@ PING_TOOL = ToolDefn(
             "type": "object",
             "properties": {"message": {"type": "string"}},
             "required": ["message"],
+            "additionalProperties": False,
         },
     },
     handler=ping,
