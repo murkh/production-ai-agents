@@ -5,6 +5,7 @@ requires-python = ">=3.14"
 [manifest]
 members = [
     "01-state-machines",
+    "02-mcp-postgres",
     "production-ai-agents",
 ]
 
@@ -26,6 +27,11 @@ requires-dist = [
     { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.3.9" },
     { name = "temporalio", specifier = ">=1.37.0" },
 ]
+
+[[package]]
+name = "02-mcp-postgres"
+version = "0.1.0"
+source = { virtual = "stages/02-mcp-postgres" }
 
 [[package]]
 name = "annotated-types"

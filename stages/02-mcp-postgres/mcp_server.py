@@ -1,4 +1,5 @@
 import json
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -51,6 +52,8 @@ class MCPServer:
         method = data.get("method")
         if data.get("jsonrpc") != jsonrpc_version or not isinstance(method, str):
             return err(_id, INVALID_REQUEST, "Invalid Request")
+
+        print(f"<- {method}", file=sys.stderr)
 
         # Notifications carry no id and never get a response.
         if "id" not in data:
@@ -117,7 +120,21 @@ server = MCPServer()
 server.register_tool(PING_TOOL)
 
 
-if __name__ == "__main__":
+def serve_stdio() -> None:
+    # stdout carries protocol messages only; force bare "\n" (Windows would write "\r\n").
+    sys.stdout.reconfigure(encoding="utf-8", newline="\n")  # type: ignore[attr-defined]
+    print("mcp-postgres server started (stdio)", file=sys.stderr)
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        response = server.handle_message(line)
+        if response is not None:
+            sys.stdout.write(response + "\n")
+            sys.stdout.flush()
+
+
+def self_check() -> None:
     s = MCPServer()
     s.register_tool(PING_TOOL)
 
@@ -153,3 +170,10 @@ if __name__ == "__main__":
                       "params": {"name": "ping", "arguments": {}}})) == INVALID_PARAMS
     assert code(call({"jsonrpc": "2.0", "id": 6, "method": "bogus"})) == METHOD_NOT_FOUND
     print("ok")
+
+
+if __name__ == "__main__":
+    if "--self-check" in sys.argv:
+        self_check()
+    else:
+        serve_stdio()
