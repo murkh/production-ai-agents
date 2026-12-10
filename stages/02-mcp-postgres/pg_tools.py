@@ -58,7 +58,7 @@ READ_QUERY_SCHEMA = {
 }
 
 
-def read_query(sql: str, max_rows: int = 100) -> str:
+def read_query(sql: str, *, scopes: set[str], max_rows: int = 100) -> str:
     sql = sql.strip().rstrip(";")  # LLMs often append a trailing ;
     if ";" in sql:
         raise ValueError("Stacked statements not allowed")
@@ -66,7 +66,8 @@ def read_query(sql: str, max_rows: int = 100) -> str:
         raise ValueError("Only SELECT queries allowed")
     with conn.transaction():
         with conn.cursor() as setup:
-            setup.execute("SET LOCAL ROLE mcp_readonly")
+            if "admin" not in scopes:
+                setup.execute("SET LOCAL ROLE mcp_readonly")
             setup.execute("SET TRANSACTION READ ONLY")
             setup.execute("SET LOCAL statement_timeout = '3000ms'")
         # Named cursor = server-side: rows stream instead of loading the full result.

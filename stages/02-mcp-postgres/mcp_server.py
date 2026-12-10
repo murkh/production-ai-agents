@@ -28,6 +28,7 @@ class ToolDefn:
     metadata: dict[str, Any]  # MCP tool descriptor: name, description, inputSchema
     handler: Callable
     required_scope: str
+    pass_scopes: bool = False  # handler takes a keyword-only `scopes` arg
 
 
 def ok(_id: Any, result: dict) -> str:
@@ -52,7 +53,7 @@ class MCPServer:
     def register_tool(self, tool: ToolDefn) -> None:
         self.tools[tool.tool_name] = tool
 
-    def handle_message(self, raw_line: str) -> str | None:
+    def handle_message(self, raw_line: str, scopes: set[str]) -> str | None:
         try:
             data = json.loads(raw_line)
         except json.JSONDecodeError:
@@ -90,7 +91,16 @@ class MCPServer:
             case "tools/list":
                 if not self.initialized:
                     return err(_id, INVALID_REQUEST, "Server not initialized")
-                return ok(_id, {"tools": [t.metadata for t in self.tools.values()]})
+                return ok(
+                    _id,
+                    {
+                        "tools": [
+                            t.metadata
+                            for t in self.tools.values()
+                            if t.required_scope in scopes
+                        ]
+                    },
+                )
             case "tools/call":
                 if not self.initialized:
                     return err(_id, INVALID_REQUEST, "Server not initialized")
@@ -98,6 +108,16 @@ class MCPServer:
                 tool = self.tools.get(name) if isinstance(name, str) else None
                 if tool is None:
                     return err(_id, INVALID_PARAMS, f"Unknown tool: {name}")
+                if tool.required_scope not in scopes:
+                    return ok(
+                        _id,
+                        {
+                            "content": [
+                                {"type": "text", "text": f"Tool not permitted: {name}"}
+                            ],
+                            "isError": True,
+                        },
+                    )
                 args = params.get("arguments") or {}
                 if not isinstance(args, dict):
                     return err(_id, INVALID_PARAMS, "arguments must be an object")
@@ -106,7 +126,10 @@ class MCPServer:
                 except jsonschema.ValidationError as exc:
                     return err(_id, INVALID_PARAMS, f"Invalid arguments: {exc.message}")
                 try:
-                    text = tool.handler(**args)
+                    if tool.pass_scopes:
+                        text = tool.handler(**args, scopes=scopes)
+                    else:
+                        text = tool.handler(**args)
                 except Exception as exc:  # noqa: BLE001 - any tool failure -> isError result
                     return ok(
                         _id,
@@ -186,6 +209,7 @@ READ_QUERY_TOOL = ToolDefn(
     },
     handler=read_query,
     required_scope="read",
+    pass_scopes=True,
 )
 
 
@@ -202,7 +226,8 @@ def serve_stdio() -> None:
         line = line.strip()
         if not line:
             continue
-        response = server.handle_message(line)
+        # ponytail: stdio has no token; fixed least-privilege scopes. Derive from token once HTTP auth lands.
+        response = server.handle_message(line, {"read"})
         if response is not None:
             sys.stdout.write(response + "\n")
             sys.stdout.flush()
