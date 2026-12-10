@@ -34,10 +34,14 @@ version = "0.1.0"
 source = { virtual = "stages/02-mcp-postgres" }
 dependencies = [
     { name = "jsonschema" },
+    { name = "psycopg", extra = ["binary", "pool"] },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "jsonschema", specifier = ">=4.26.0" }]
+requires-dist = [
+    { name = "jsonschema", specifier = ">=4.26.0" },
+    { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.3.9" },
+]
 
 [[package]]
 name = "annotated-types"
