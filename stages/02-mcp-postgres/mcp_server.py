@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from typing import Any
 
 import jsonschema
-
 from pg_tools import (
     ALLOWED_TABLES,
     READ_QUERY_SCHEMA,
@@ -28,6 +27,7 @@ class ToolDefn:
     tool_name: str
     metadata: dict[str, Any]  # MCP tool descriptor: name, description, inputSchema
     handler: Callable
+    required_scope: str
 
 
 def ok(_id: Any, result: dict) -> str:
@@ -139,6 +139,7 @@ PING_TOOL = ToolDefn(
         },
     },
     handler=ping,
+    required_scope="read",
 )
 
 
@@ -154,6 +155,7 @@ LIST_TABLES_TOOL = ToolDefn(
         },
     },
     handler=list_tables,
+    required_scope="read",
 )
 
 DESCRIBE_TABLE_TOOL = ToolDefn(
@@ -169,6 +171,7 @@ DESCRIBE_TABLE_TOOL = ToolDefn(
         },
     },
     handler=describe_table,
+    required_scope="read",
 )
 
 READ_QUERY_TOOL = ToolDefn(
@@ -182,6 +185,7 @@ READ_QUERY_TOOL = ToolDefn(
         "inputSchema": READ_QUERY_SCHEMA,
     },
     handler=read_query,
+    required_scope="read",
 )
 
 
