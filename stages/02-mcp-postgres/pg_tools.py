@@ -42,7 +42,9 @@ def describe_table(table_name: str) -> str:
             """,
             (table_name,),
         )
-        return json.dumps([f"{column} {datatype}" for column, datatype in cur.fetchall()])
+        return json.dumps(
+            [f"{column} {datatype}" for column, datatype in cur.fetchall()]
+        )
 
 
 READ_QUERY_SCHEMA = {
@@ -64,6 +66,7 @@ def read_query(sql: str, max_rows: int = 100) -> str:
         raise ValueError("Only SELECT queries allowed")
     with conn.transaction():
         with conn.cursor() as setup:
+            setup.execute("SET LOCAL ROLE mcp_readonly")
             setup.execute("SET TRANSACTION READ ONLY")
             setup.execute("SET LOCAL statement_timeout = '3000ms'")
         # Named cursor = server-side: rows stream instead of loading the full result.
