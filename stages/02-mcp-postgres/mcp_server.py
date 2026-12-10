@@ -6,6 +6,14 @@ from typing import Any
 
 import jsonschema
 
+from pg_tools import (
+    ALLOWED_TABLES,
+    READ_QUERY_SCHEMA,
+    describe_table,
+    list_tables,
+    read_query,
+)
+
 jsonrpc_version = "2.0"
 protocol_version = "2025-06-18"
 
@@ -99,8 +107,8 @@ class MCPServer:
                     return err(_id, INVALID_PARAMS, f"Invalid arguments: {exc.message}")
                 try:
                     text = tool.handler(**args)
-                except TypeError as exc:
-                    ok(
+                except Exception as exc:  # noqa: BLE001 - any tool failure -> isError result
+                    return ok(
                         _id,
                         {
                             "content": [{"type": "text", "text": str(exc)}],
@@ -134,8 +142,52 @@ PING_TOOL = ToolDefn(
 )
 
 
+LIST_TABLES_TOOL = ToolDefn(
+    tool_name="list_tables",
+    metadata={
+        "name": "list_tables",
+        "description": "List the database tables available for querying.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False,
+        },
+    },
+    handler=list_tables,
+)
+
+DESCRIBE_TABLE_TOOL = ToolDefn(
+    tool_name="describe_table",
+    metadata={
+        "name": "describe_table",
+        "description": "List a table's columns as 'name data_type'.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"table_name": {"enum": sorted(ALLOWED_TABLES)}},
+            "required": ["table_name"],
+            "additionalProperties": False,
+        },
+    },
+    handler=describe_table,
+)
+
+READ_QUERY_TOOL = ToolDefn(
+    tool_name="read_query",
+    metadata={
+        "name": "read_query",
+        "description": (
+            "Run a single read-only SELECT (or WITH) query. "
+            "Returns JSON {columns, rows, truncated}; 3s timeout, max 100 rows."
+        ),
+        "inputSchema": READ_QUERY_SCHEMA,
+    },
+    handler=read_query,
+)
+
+
 server = MCPServer()
-server.register_tool(PING_TOOL)
+for _tool in (PING_TOOL, LIST_TABLES_TOOL, DESCRIBE_TABLE_TOOL, READ_QUERY_TOOL):
+    server.register_tool(_tool)
 
 
 def serve_stdio() -> None:
